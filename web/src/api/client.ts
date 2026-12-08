@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { contextHeaders } from "./context";
 
 const productSchema = z.object({
   id: z.number(),
@@ -90,7 +91,7 @@ export class ApiError extends Error {
 
 async function requestJson(path: string): Promise<unknown> {
   const response = await fetch(path, {
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...contextHeaders() },
   });
   if (!response.ok) {
     throw new ApiError(response.status, `API ${response.status}: ${path}`);

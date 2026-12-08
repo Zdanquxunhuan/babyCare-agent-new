@@ -94,6 +94,8 @@ public class SessionController {
         return new SessionSnapshotResponse(
                 base.id(),
                 base.customerId(),
+                base.storeId(),
+                base.guideId(),
                 base.phase(),
                 base.lastEventId(),
                 checkoutService.readPlan(base.id()),

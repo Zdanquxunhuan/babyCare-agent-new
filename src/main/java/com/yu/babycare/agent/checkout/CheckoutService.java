@@ -32,18 +32,21 @@ public class CheckoutService {
     private final OrderRepository orders;
     private final SessionService sessionService;
     private final ObjectMapper objectMapper;
+    private final com.yu.babycare.agent.context.StoreContext storeContext;
 
     public CheckoutService(
             JdbcTemplate jdbcTemplate,
             ChatSessionRepository sessions,
             OrderRepository orders,
             SessionService sessionService,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            com.yu.babycare.agent.context.StoreContext storeContext) {
         this.jdbcTemplate = jdbcTemplate;
         this.sessions = sessions;
         this.orders = orders;
         this.sessionService = sessionService;
         this.objectMapper = objectMapper;
+        this.storeContext = storeContext;
     }
 
     @Transactional
@@ -77,7 +80,7 @@ public class CheckoutService {
 
     @Transactional
     public synchronized OrderResponse checkout(String sessionId, String idempotencyKey, CheckoutRequest request) {
-        require(sessionId);
+        ChatSessionRepository.ChatSessionRow session = require(sessionId);
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key header is required");
         }
@@ -99,15 +102,14 @@ public class CheckoutService {
         for (PlanItemResponse item : plan.items()) {
             int updated = jdbcTemplate.update("""
                     update inventory set available = available - ?, as_of = now()
-                    where store_id = 'store-001' and product_id = (select id from product where sku = ?)
+                    where store_id = ? and product_id = (select id from product where sku = ?)
                       and available >= ?
-                    """, item.qty(), item.sku(), item.qty());
+                    """, item.qty(), session.storeId(), item.sku(), item.qty());
             if (updated == 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "insufficient stock for " + item.sku());
             }
         }
 
-        ChatSessionRepository.ChatSessionRow session = require(sessionId);
         String orderId = nextOrderId();
         String payment = request == null || request.payment() == null ? "微信支付" : request.payment();
         String customerName = jdbcTemplate.queryForObject(
@@ -118,9 +120,9 @@ public class CheckoutService {
         jdbcTemplate.update("""
                 insert into orders (id, customer_id, customer_name, customer_level, subtotal, discount, total,
                                     status, payment, pickup, cashier, created_at, time_label)
-                values (?, ?, ?, ?, ?, ?, ?, 'done', ?, '门店自提', '林晓', now(), ?)
+                values (?, ?, ?, ?, ?, ?, ?, 'done', ?, '门店自提', ?, now(), ?)
                 """, orderId, session.customerId(), customerName, customerLevel,
-                plan.subtotal(), plan.discount(), plan.total(), payment, "刚刚");
+                plan.subtotal(), plan.discount(), plan.total(), payment, storeContext.guideId(), "刚刚");
 
         for (PlanItemResponse item : plan.items()) {
             jdbcTemplate.update("""

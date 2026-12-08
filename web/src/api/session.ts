@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { contextHeaders } from "./context";
 
 const sessionEventSchema = z.object({
   seq: z.number(),
@@ -21,7 +22,7 @@ export type SessionSnapshot = z.infer<typeof sessionSnapshotSchema>;
 async function postJson(path: string, body: unknown): Promise<unknown> {
   const response = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: { "Content-Type": "application/json", Accept: "application/json", ...contextHeaders() },
     body: JSON.stringify(body),
   });
   if (!response.ok) {
@@ -31,14 +32,12 @@ async function postJson(path: string, body: unknown): Promise<unknown> {
 }
 
 export async function createSession(customerId: string): Promise<SessionSnapshot> {
-  return sessionSnapshotSchema.parse(
-    await postJson("/api/sessions", { customerId, storeId: "store-001" }),
-  );
+  return sessionSnapshotSchema.parse(await postJson("/api/sessions", { customerId }));
 }
 
 export async function getSessionSnapshot(sessionId: string): Promise<SessionSnapshot> {
   const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, {
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...contextHeaders() },
   });
   if (!response.ok) {
     throw new Error(`API ${response.status}: session snapshot`);
@@ -53,7 +52,7 @@ export async function sendSessionMessage(sessionId: string, content: string): Pr
 export async function saveSessionPlan(sessionId: string, skus: string[]): Promise<{ total: number }> {
   const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/plan`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: { "Content-Type": "application/json", Accept: "application/json", ...contextHeaders() },
     body: JSON.stringify({ skus }),
   });
   if (!response.ok) {
@@ -73,6 +72,7 @@ export async function checkoutSession(
       "Content-Type": "application/json",
       Accept: "application/json",
       "Idempotency-Key": `${sessionId}-${Date.now()}`,
+      ...contextHeaders(),
     },
     body: JSON.stringify({ payment }),
   });

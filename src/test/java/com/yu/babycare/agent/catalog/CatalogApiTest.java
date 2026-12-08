@@ -49,10 +49,7 @@ class CatalogApiTest {
     }
 
     @Test
-    void inventoryRequiresANonBlankStoreId() throws Exception {
-        mockMvc.perform(get("/api/inventory"))
-                .andExpect(status().isBadRequest());
-
+    void inventoryRejectsBlankStoreId() throws Exception {
         mockMvc.perform(get("/api/inventory").param("storeId", ""))
                 .andExpect(status().isBadRequest());
 

@@ -22,18 +22,21 @@ public class SessionService {
     private final CustomerRepository customers;
     private final CatalogService catalog;
     private final SseSessionRegistry registry;
+    private final com.yu.babycare.agent.context.StoreContext storeContext;
 
     public SessionService(
             ChatSessionRepository sessions,
             SessionEventRepository events,
             CustomerRepository customers,
             CatalogService catalog,
-            SseSessionRegistry registry) {
+            SseSessionRegistry registry,
+            com.yu.babycare.agent.context.StoreContext storeContext) {
         this.sessions = sessions;
         this.events = events;
         this.customers = customers;
         this.catalog = catalog;
         this.registry = registry;
+        this.storeContext = storeContext;
     }
 
     @Transactional
@@ -46,8 +49,8 @@ public class SessionService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "customer not found"));
 
         String sessionId = UUID.randomUUID().toString();
-        String storeId = request.storeId() == null || request.storeId().isBlank() ? "store-001" : request.storeId();
-        sessions.insert(sessionId, storeId, "guide-001", customerId, "collect_need");
+        String storeId = storeContext.storeId();
+        sessions.insert(sessionId, storeId, storeContext.guideId(), customerId, "collect_need");
         emit(sessionId, "session.context", customer);
 
         return snapshot(sessionId);
@@ -60,6 +63,8 @@ public class SessionService {
         return new SessionSnapshotResponse(
                 session.id(),
                 session.customerId(),
+                session.storeId(),
+                session.guideId(),
                 session.phase(),
                 lastEventId,
                 com.yu.babycare.agent.checkout.PlanResponse.empty(),

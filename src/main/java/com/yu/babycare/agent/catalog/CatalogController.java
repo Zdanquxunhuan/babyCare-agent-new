@@ -9,14 +9,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.yu.babycare.agent.context.StoreContext;
+
 @RestController
 @RequestMapping("/api")
 public class CatalogController {
 
     private final CatalogService catalogService;
+    private final StoreContext storeContext;
 
-    public CatalogController(CatalogService catalogService) {
+    public CatalogController(CatalogService catalogService, StoreContext storeContext) {
         this.catalogService = catalogService;
+        this.storeContext = storeContext;
     }
 
     @GetMapping("/products")
@@ -27,10 +31,11 @@ public class CatalogController {
     }
 
     @GetMapping("/inventory")
-    public List<InventoryResponse> inventory(@RequestParam String storeId) {
-        if (storeId.isBlank()) {
+    public List<InventoryResponse> inventory(@RequestParam(required = false) String storeId) {
+        String resolved = storeId == null ? storeContext.storeId() : storeId.trim();
+        if (resolved.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "storeId must not be blank");
         }
-        return catalogService.inventory(storeId);
+        return catalogService.inventory(resolved);
     }
 }
