@@ -1,0 +1,11 @@
+.git
+.artideck
+.ryugi
+target
+web/node_modules
+web/.npm-cache
+web/.npm-logs
+web/screenshots
+web/public/app.js
+web/public/app.js.map
+*.log

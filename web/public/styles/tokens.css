@@ -1,0 +1,130 @@
+:root {
+  --font-cn: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
+  --font-latin: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+
+  --a-bg: #f4f7fb;
+  --a-surface: #ffffff;
+  --a-surface-2: #edf2f8;
+  --a-ink: #0c1524;
+  --a-ink-2: #41536b;
+  --a-ink-3: #7487a1;
+  --a-line: #dfe7f1;
+  --a-line-strong: #c9d6e6;
+  --a-blue: #4d7cfe;
+  --a-blue-deep: #335ee0;
+  --a-blue-soft: #eaf0ff;
+  --a-cyan: #2fd0e3;
+  --a-cyan-soft: #dcf8fb;
+  --a-lime: #c9f36b;
+  --a-navy: #0b1424;
+  --a-navy-2: #111d31;
+  --a-navy-3: #17263e;
+  --a-panel-ink: #e9eff9;
+  --a-panel-ink-2: #91a4c2;
+  --a-panel-line: rgba(148, 181, 231, 0.16);
+  --a-success: #0b7f64;
+  --a-success-soft: #edf9f5;
+  --a-warn: #8a5a16;
+  --a-warn-soft: #fdf6ea;
+  --a-danger: #c7393f;
+  --a-danger-soft: #fdf1f0;
+
+  --a-shadow-sm: 0 2px 8px rgba(16, 35, 66, 0.05);
+  --a-shadow: 0 10px 30px rgba(16, 35, 66, 0.07);
+  --a-shadow-blue: 0 8px 18px rgba(42, 76, 203, 0.28);
+
+  --a-radius-xs: 6px;
+  --a-radius-sm: 8px;
+  --a-radius-md: 10px;
+  --a-radius-lg: 14px;
+  --a-radius-xl: 16px;
+
+  --a-font-body: var(--font-cn);
+  --a-font-display: var(--font-latin);
+  --a-font-data: var(--font-mono);
+
+  --a-space-1: 4px;
+  --a-space-2: 8px;
+  --a-space-3: 12px;
+  --a-space-4: 16px;
+  --a-space-5: 24px;
+  --a-space-6: 32px;
+  --a-space-7: 40px;
+
+  color-scheme: light;
+  font-family: var(--a-font-body);
+  color: var(--a-ink);
+  background: var(--a-bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100%;
+  height: 100%;
+}
+
+body {
+  background: var(--a-bg);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+code,
+kbd,
+pre {
+  font-family: var(--a-font-data);
+}
+
+::selection {
+  background: rgba(77, 124, 254, 0.2);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c9d6e6;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--a-blue);
+  outline-offset: 2px;
+}

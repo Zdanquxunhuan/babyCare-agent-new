@@ -1,0 +1,57 @@
+name: babycare-agent
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: babycare-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-babycare}
+      POSTGRES_USER: ${POSTGRES_USER:-babycare}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-babycare_dev}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - babycare_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-babycare} -d ${POSTGRES_DB:-babycare}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: babycare-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - babycare_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    profiles: ["api"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: babycare-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-babycare}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-babycare}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-babycare_dev}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SERVER_PORT: 8080
+    ports:
+      - "${API_PORT:-8080}:8080"
+
+volumes:
+  babycare_pgdata:
+  babycare_redisdata:
