@@ -24,10 +24,12 @@ import {
   recommendationIds,
 } from "../data/mock";
 import type { ChatMessage, OrderItem, Product } from "../types";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { usePlanStore } from "../store/plan";
 import { useCatalogProducts, useStoreInventory } from "../api/useCatalog";
 import { toProduct } from "../api/adapt";
+import { createSession, getSessionSnapshot, sendSessionMessage, subscribeSession } from "../api/session";
+import type { SessionEvent, SessionSnapshot } from "../api/session";
 
 export function Reception() {
   const { customerId } = useParams();
@@ -38,11 +40,120 @@ export function Reception() {
   const toggle = usePlanStore((state) => state.toggle);
   const remove = usePlanStore((state) => state.remove);
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [steps, setSteps] = useState(initialSteps);
   const [input, setInput] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionPhase, setSessionPhase] = useState("collect_need");
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [recommendedNames, setRecommendedNames] = useState<string[]>([]);
+  const [liveNeeds, setLiveNeeds] = useState<{ age?: string; budget?: number; focus?: string; missing?: string[] } | null>(null);
+  const lastSeq = useRef(0);
+  const applySnapshotRef = useRef<((snapshot: SessionSnapshot) => void) | null>(null);
   const productQuery = useCatalogProducts();
   const inventoryQuery = useStoreInventory();
+
+  useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    lastSeq.current = 0;
+    setSessionError(null);
+
+    const applyEvent = (event: SessionEvent) => {
+      if (event.seq <= lastSeq.current) return;
+      lastSeq.current = event.seq;
+      const payload = (event.payload ?? {}) as Record<string, unknown>;
+
+      if (event.type === "session.context") {
+        const name = String(payload.name ?? customer.name);
+        const babyName = String(payload.babyName ?? customer.baby.name);
+        const babyAge = String(payload.babyAge ?? customer.baby.age);
+        const focus = String(payload.focus ?? customer.focus);
+        setMessages([
+          {
+            id: `context-${event.seq}`,
+            role: "ai",
+            content: `已接入 ${name} 的档案：${babyName} ${babyAge}，关注${focus}。接下来先确认待确认项，再给 3 款候选。`,
+            meta: "session.context · 已读会员档案",
+          },
+        ]);
+      } else if (event.type === "message.user") {
+        setMessages((current) => [
+          ...current,
+          { id: `user-${event.seq}`, role: "user", content: String(payload.content ?? "") },
+        ]);
+      } else if (event.type === "message.delta") {
+        setMessages((current) => [
+          ...current,
+          {
+            id: `ai-${event.seq}`,
+            role: "ai",
+            content: String(payload.content ?? ""),
+            meta: "SSE · mock conductor",
+          },
+        ]);
+      } else if (event.type === "run.step") {
+        setSteps((current) => [
+          ...current,
+          {
+            id: `step-${event.seq}`,
+            label: String(payload.label ?? "步骤"),
+            tool: String(payload.tool ?? ""),
+            status: (payload.status as "done" | "running" | "queued" | "failed") ?? "done",
+            duration: String(payload.duration ?? ""),
+          },
+        ]);
+      } else if (event.type === "need.updated") {
+        setLiveNeeds({
+          age: String(payload.age ?? ""),
+          budget: typeof payload.budget === "number" ? payload.budget : undefined,
+          focus: String(payload.focus ?? ""),
+          missing: Array.isArray(payload.missing) ? payload.missing.map(String) : undefined,
+        });
+      } else if (event.type === "recommendation.ready") {
+        const candidates = Array.isArray(payload.candidates) ? payload.candidates : [];
+        setRecommendedNames(
+          candidates
+            .map((candidate) => (typeof candidate === "object" && candidate ? String((candidate as Record<string, unknown>).name ?? "") : ""))
+            .filter(Boolean),
+        );
+        setSessionPhase("recommended");
+      } else if (event.type === "error" || event.type === "guardrail.block") {
+        setSessionError(String(payload.message ?? "AI 暂时不可用"));
+      }
+    };
+
+    const applySnapshot = (snapshot: SessionSnapshot) => {
+      setSessionPhase(snapshot.phase);
+      snapshot.events.forEach(applyEvent);
+    };
+    applySnapshotRef.current = applySnapshot;
+
+    createSession(customer.id)
+      .then((snapshot) => {
+        if (disposed) return;
+        setSessionId(snapshot.id);
+        applySnapshot(snapshot);
+        unsubscribe = subscribeSession(
+          snapshot.id,
+          (event) => {
+            setSessionError(null);
+            applyEvent(event);
+          },
+          () => setSessionError("SSE 重连中"),
+        );
+      })
+      .catch(() => {
+        if (!disposed) setSessionError("会话 API 未连接，使用本地模拟");
+      });
+
+    return () => {
+      disposed = true;
+      applySnapshotRef.current = null;
+      unsubscribe?.();
+    };
+  }, [customer.id, customer.baby.age, customer.baby.name, customer.focus, customer.name]);
 
   const catalogProducts = useMemo(() => {
     if (!productQuery.data) return mockProducts;
@@ -54,9 +165,15 @@ export function Reception() {
     .map((id) => catalogProducts.find((p) => p.id === id))
     .filter((p): p is Product => Boolean(p));
 
-  const compareProducts = recommendationIds
+  const fallbackRecommended = recommendationIds
     .map((id) => catalogProducts.find((p) => p.id === id))
     .filter((p): p is Product => Boolean(p));
+
+  const recommendedProducts = recommendedNames.length
+    ? catalogProducts.filter((product) => recommendedNames.includes(product.name))
+    : fallbackRecommended;
+
+  const compareProducts = recommendedProducts.length ? recommendedProducts : fallbackRecommended;
 
   const subtotal = selectedProducts.reduce((sum, p) => sum + p.price, 0);
   const discount = subtotal >= 599 ? 80 : 0;
@@ -71,6 +188,14 @@ export function Reception() {
     tone: p.tone,
     stock: p.stock,
   }));
+
+  const sessionStatusLabel = sessionError
+    ? "SSE 重连 / 本地兜底"
+    : sessionPhase === "recommended"
+      ? "会话已推荐"
+      : sessionId
+        ? "会话进行中"
+        : "会话连接中";
 
   const toggleProduct = (product: Product) => {
     if (product.stockStatus === "out") {
@@ -89,29 +214,27 @@ export function Reception() {
   const sendMessage = () => {
     const text = input.trim();
     if (!text || sending) return;
-    const userMessage: ChatMessage = { id: `u-${Date.now()}`, role: "user", content: text };
-    setMessages((current) => [...current, userMessage]);
-    setInput("");
+    if (!sessionId) {
+      show("会话 API 未连接，暂时不能发送");
+      return;
+    }
     setSending(true);
-    window.setTimeout(() => {
-      setMessages((current) => [
-        ...current,
-        {
-          id: `a-${Date.now()}`,
-          role: "ai",
-          content: "已记录。接下来我会把“试喂观察点”和两款候选的差异整理成一张对比表；确认后再加入方案。",
-          meta: "本轮模拟回复 · 不写入真实订单",
-        },
-      ]);
-      setSending(false);
-    }, 900);
+    sendSessionMessage(sessionId, text)
+      .then(async () => {
+        const snapshot = await getSessionSnapshot(sessionId);
+        applySnapshotRef.current?.(snapshot);
+        setInput("");
+        setSessionError(null);
+      })
+      .catch(() => show("消息发送失败，请重试"))
+      .finally(() => setSending(false));
   };
 
   return (
     <div className="page">
       <PageHeader
         title="接待工作台"
-        subtitle={`${customer.name} · ${customer.baby.name} ${customer.baby.age} · 需求已结构化 · 待确认 ${customer.missing.length} 项`}
+        subtitle={`${customer.name} · ${customer.baby.name} ${customer.baby.age} · 需求已结构化 · 待确认 ${customer.missing.length} 项 · ${sessionStatusLabel}`}
         actions={
           <>
             <button type="button" className="btn" onClick={() => navigate("/customers/chen")}>
@@ -173,7 +296,7 @@ export function Reception() {
             <div className="need-panel">
               <div className="field">
                 <label>宝宝月龄</label>
-                <strong>8 个月 · 女</strong>
+                <strong>{liveNeeds?.age ?? "8 个月 · 女"}</strong>
               </div>
               <div className="field">
                 <label>喂养方式</label>
@@ -181,19 +304,19 @@ export function Reception() {
               </div>
               <div className="field">
                 <label>关注重点</label>
-                <strong>低敏 / 易消化</strong>
+                <strong>{liveNeeds?.focus ?? "低敏 / 易消化"}</strong>
               </div>
               <div className="field">
                 <label>预算区间</label>
-                <strong>280–330 元</strong>
+                <strong>{liveNeeds?.budget ? `¥${liveNeeds.budget}` : "280–330 元"}</strong>
               </div>
               <div className="field missing">
                 <label>待确认 · 过敏诊断</label>
-                <strong>是否已就医？</strong>
+                <strong>{liveNeeds?.missing?.[0] ?? "是否已就医？"}</strong>
               </div>
               <div className="field missing">
                 <label>待确认 · 品牌偏好</label>
-                <strong>愿意尝试温和配方</strong>
+                <strong>{liveNeeds?.missing?.[1] ?? "愿意尝试温和配方"}</strong>
               </div>
             </div>
           </section>
@@ -339,7 +462,7 @@ export function Reception() {
             </div>
             <div className="ai-mode">
               <i />
-              运行中
+              {sessionPhase === "recommended" ? "已推荐" : sessionId ? "会话中" : "连接中"}
             </div>
           </div>
 
@@ -355,9 +478,9 @@ export function Reception() {
               <div className="ai-run-head">
                 <Sparkles />
                 Agent Run
-                <span className="run-time">4 steps · 4.3s</span>
+                <span className="run-time">{steps.length} steps · SSE</span>
               </div>
-              {initialSteps.map((step) => (
+              {steps.map((step) => (
                 <div className="ai-step" key={step.id}>
                   <span className="step-dot" />
                   {step.label}
