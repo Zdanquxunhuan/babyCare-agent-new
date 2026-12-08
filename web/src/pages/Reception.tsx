@@ -20,12 +20,14 @@ import {
   initialMessages,
   initialSteps,
   money,
-  products,
+  products as mockProducts,
   recommendationIds,
 } from "../data/mock";
 import type { ChatMessage, OrderItem, Product } from "../types";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { usePlanStore } from "../store/plan";
+import { useCatalogProducts, useStoreInventory } from "../api/useCatalog";
+import { toProduct } from "../api/adapt";
 
 export function Reception() {
   const { customerId } = useParams();
@@ -39,13 +41,21 @@ export function Reception() {
   const [input, setInput] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const productQuery = useCatalogProducts();
+  const inventoryQuery = useStoreInventory();
+
+  const catalogProducts = useMemo(() => {
+    if (!productQuery.data) return mockProducts;
+    const inventoryBySku = new Map(inventoryQuery.data?.map((row) => [row.sku, row]));
+    return productQuery.data.map((product) => toProduct(product, inventoryBySku.get(product.sku)));
+  }, [productQuery.data, inventoryQuery.data]);
 
   const selectedProducts = selected
-    .map((id) => products.find((p) => p.id === id))
+    .map((id) => catalogProducts.find((p) => p.id === id))
     .filter((p): p is Product => Boolean(p));
 
   const compareProducts = recommendationIds
-    .map((id) => products.find((p) => p.id === id))
+    .map((id) => catalogProducts.find((p) => p.id === id))
     .filter((p): p is Product => Boolean(p));
 
   const subtotal = selectedProducts.reduce((sum, p) => sum + p.price, 0);

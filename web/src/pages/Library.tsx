@@ -12,9 +12,11 @@ import { useNavigate } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { ProductCard } from "../components/ProductCard";
 import { useToast } from "../components/Toast";
-import { inventoryAlerts, money, products, promos } from "../data/mock";
-import { useState } from "react";
+import { inventoryAlerts, money, products as mockProducts, promos } from "../data/mock";
+import { useMemo, useState } from "react";
 import { usePlanStore } from "../store/plan";
+import { useCatalogProducts, useStoreInventory } from "../api/useCatalog";
+import { toProduct } from "../api/adapt";
 
 const tabs = [
   { id: "products", label: "商品", count: 128, icon: Package },
@@ -33,8 +35,22 @@ export function Library() {
   const [category, setCategory] = useState("全部");
   const planIds = usePlanStore((state) => state.ids);
   const togglePlan = usePlanStore((state) => state.toggle);
+  const productQuery = useCatalogProducts();
+  const inventoryQuery = useStoreInventory();
 
-  const visibleProducts = products.filter((product) => {
+  const catalogProducts = useMemo(() => {
+    if (!productQuery.data) return mockProducts;
+    const inventoryBySku = new Map(inventoryQuery.data?.map((row) => [row.sku, row]));
+    return productQuery.data.map((product) => toProduct(product, inventoryBySku.get(product.sku)));
+  }, [productQuery.data, inventoryQuery.data]);
+
+  const sourceLabel = productQuery.data
+    ? "API 实时商品库"
+    : productQuery.isError
+      ? "本地样例 · API 不可用"
+      : "本地样例 · 正在读取 API";
+
+  const visibleProducts = catalogProducts.filter((product) => {
     const matchesQuery = product.name.includes(query) || product.brand.includes(query) || product.spec.includes(query);
     const matchesCategory = category === "全部" || product.category === category;
     return matchesQuery && matchesCategory;
@@ -44,7 +60,7 @@ export function Library() {
     <div className="page">
       <PageHeader
         title="资源库"
-        subtitle="商品、库存、促销、知识一个入口 · 不升四个一级菜单"
+        subtitle={`商品、库存、促销、知识一个入口 · 不升四个一级菜单 · ${sourceLabel}`}
         actions={
           <>
             <button type="button" className="btn" onClick={() => show("已选择 8 个商品，库存查询已加入队列")}>
@@ -214,7 +230,7 @@ export function Library() {
             <h2>库存台账</h2>
             <span className="head-right">12:04 同步 · 仅本店</span>
           </div>
-          {products.map((product) => (
+          {mockProducts.map((product) => (
             <div className="orders-row" key={product.id} style={{ gridTemplateColumns: "minmax(0, 1fr) 90px 91px 120px 90px" }}>
               <div className="order-prod">
                 <strong>{product.name}</strong>

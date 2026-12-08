@@ -1,9 +1,10 @@
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 
 const root = join(process.cwd(), "public");
 const port = Number(process.env.PORT || 5173);
+const apiTarget = new URL(process.env.API_TARGET || "http://127.0.0.1:8080");
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -13,8 +14,39 @@ const mime = {
   ".png": "image/png",
 };
 
+function proxyApi(req, res) {
+  const proxyReq = httpRequest(
+    {
+      hostname: apiTarget.hostname,
+      port: apiTarget.port || 80,
+      path: req.url,
+      method: req.method,
+      headers: { ...req.headers, host: apiTarget.host },
+    },
+    (proxyRes) => {
+      res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers);
+      proxyRes.pipe(res);
+    },
+  );
+
+  proxyReq.on("error", () => {
+    if (!res.headersSent) {
+      res.writeHead(502, { "Content-Type": "application/json; charset=utf-8" });
+    }
+    res.end(JSON.stringify({ error: "api_unavailable" }));
+  });
+
+  req.pipe(proxyReq);
+}
+
 const server = createServer(async (req, res) => {
   const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+
+  if (urlPath.startsWith("/api")) {
+    proxyApi(req, res);
+    return;
+  }
+
   const safePath = normalize(urlPath).replace(/^(\.\.[/\\])+/, "");
   const target = join(root, safePath);
 
@@ -36,4 +68,5 @@ const server = createServer(async (req, res) => {
 
 server.listen(port, "127.0.0.1", () => {
   console.log(`BabyCare Agent web: http://127.0.0.1:${port}`);
+  console.log(`API proxy: ${apiTarget.toString()}`);
 });
