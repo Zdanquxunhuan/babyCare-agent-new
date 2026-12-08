@@ -1,6 +1,6 @@
-import type { Product } from "../types";
+import type { Customer, Order, Product } from "../types";
 import { products as fallbackProducts } from "../data/mock";
-import type { ApiInventory, ApiProduct } from "./client";
+import type { ApiCustomer, ApiInventory, ApiOrder, ApiProduct } from "./client";
 
 const toneByCategory: Record<string, Product["tone"]> = {
   奶粉: "milk",
@@ -35,5 +35,65 @@ export function toProduct(api: ApiProduct, inventory?: ApiInventory): Product {
     tags: api.tags,
     tone: base?.tone ?? toneByCategory[api.category] ?? "milk",
     reason: base?.reason ?? "",
+  };
+}
+
+export function toCustomer(api: ApiCustomer): Customer {
+  return {
+    id: api.id,
+    name: api.name,
+    phone: api.phone,
+    level: api.level as Customer["level"],
+    baby: {
+      name: api.babyName,
+      age: api.babyAge,
+      gender: api.babyGender as Customer["baby"]["gender"],
+      feeding: api.feeding,
+    },
+    tags: api.tags,
+    missing: api.missing,
+    budget: api.budget,
+    focus: api.focus,
+    brandPreference: api.brandPreference,
+    lastVisit: api.lastVisit,
+    totalSpend: api.totalSpend,
+    points: api.points,
+    tone: api.tone as Customer["tone"],
+    note: api.note,
+  };
+}
+
+export function toOrder(api: ApiOrder): Order {
+  return {
+    id: api.id,
+    customerId: api.customerId,
+    customerName: api.customerName,
+    customerLevel: api.customerLevel as Order["customerLevel"],
+    items: api.items.map((item) => ({
+      productId: item.productId,
+      name: item.name,
+      spec: item.spec,
+      price: item.price,
+      qty: item.qty,
+      tone: item.tone as Product["tone"],
+    })),
+    subtotal: api.subtotal,
+    discount: api.discount,
+    total: api.total,
+    status: api.status as Order["status"],
+    payment: api.payment,
+    pickup: api.pickup,
+    cashier: api.cashier,
+    createdAt: api.createdAt,
+    timeLabel: api.timeLabel,
+    timeline: [
+      { label: "创建", time: api.timeLabel, done: true },
+      { label: "支付", time: api.status === "pay" ? "—" : api.timeLabel, done: api.status !== "pay" },
+      {
+        label: api.status === "refund" ? "退款" : "完成",
+        time: api.status === "pay" ? "—" : api.timeLabel,
+        done: api.status !== "pay",
+      },
+    ],
   };
 }

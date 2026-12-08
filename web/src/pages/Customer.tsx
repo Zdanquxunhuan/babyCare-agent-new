@@ -12,8 +12,10 @@ import {
 import { useNavigate, useParams } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
-import { customers, followupTasks, getCustomer, money, ordersForCustomer } from "../data/mock";
+import { customers as mockCustomers, followupTasks, money, ordersForCustomer } from "../data/mock";
 import { useState } from "react";
+import { useCustomers, useOrders } from "../api/useCatalog";
+import { toCustomer, toOrder } from "../api/adapt";
 
 const customerTabs = [
   { id: "overview", label: "概览" },
@@ -23,18 +25,23 @@ const customerTabs = [
 
 export function Customer() {
   const { customerId } = useParams();
-  const initial = getCustomer(customerId);
-  const [activeId, setActiveId] = useState(initial.id);
+  const [activeId, setActiveId] = useState(customerId ?? "chen");
   const [tab, setTab] = useState("overview");
   const [query, setQuery] = useState("");
   const [doneTasks, setDoneTasks] = useState<string[]>([]);
   const navigate = useNavigate();
   const { show } = useToast();
+  const customerQuery = useCustomers();
+  const orderQuery = useOrders();
 
-  const customer = getCustomer(activeId);
-  const orders = ordersForCustomer(customer.id);
+  const customerList = customerQuery.data ? customerQuery.data.map(toCustomer) : mockCustomers;
+  const customer = customerList.find((item) => item.id === activeId) ?? customerList[0] ?? mockCustomers[0];
+  const orders = orderQuery.data
+    ? orderQuery.data.map(toOrder).filter((order) => order.customerId === customer.id)
+    : ordersForCustomer(customer.id);
   const tasks = followupTasks.filter((task) => task.customerId === customer.id);
-  const visibleCustomers = customers.filter((item) => item.name.includes(query) || item.phone.includes(query));
+  const visibleCustomers = customerList.filter((item) => item.name.includes(query) || item.phone.includes(query));
+  const sourceLabel = customerQuery.data ? "API 顾客档案" : customerQuery.isError ? "本地样例 · API 不可用" : "本地样例";
 
   const toggleTask = (id: string, title: string) => {
     setDoneTasks((current) => {
@@ -48,7 +55,7 @@ export function Customer() {
     <div className="page">
       <PageHeader
         title="顾客档案"
-        subtitle="档案、历史订单、回访任务在同一个页面；点“去接待”直接带顾客上下文进入 AI 工作台。"
+        subtitle={`档案、历史订单、回访任务在同一个页面；点“去接待”直接带顾客上下文进入 AI 工作台 · ${sourceLabel}`}
         actions={
           <>
             <button type="button" className="btn" onClick={() => show("已创建回访任务：今天 18:00")}>
@@ -127,7 +134,9 @@ export function Customer() {
             <div className="profile-main">
               <div className="profile-name">
                 {customer.name}
-                <span className="tag warn">{customer.level} 金卡 · 2023 年入会</span>
+                <span className="tag warn">
+                  {customer.level} {customer.level === "L2" ? "金卡" : customer.level === "L3" ? "黑卡" : "会员"}
+                </span>
               </div>
               <div className="profile-meta">
                 <span>{customer.phone}</span>
@@ -330,22 +339,46 @@ export function Customer() {
               <span className="head-right">已读档案 + 2 次会话</span>
             </div>
             <div className="ai-summary-body">
-              <p>
-                陈女士最近两次到店都在问低敏奶粉；宝宝有红点与吐奶，<strong>过敏诊断未确认</strong>。上次购买 A2 3 段，反馈“消化还可以”。
-              </p>
-              <div className="ai-summary-step">
-                <span className="n">01</span>
-                <span>先确认“是否已就医”，再决定试喂或换奶。</span>
-              </div>
-              <div className="ai-summary-step">
-                <span className="n">02</span>
-                <span>回访重点：红点是否缓解、吐奶频次、便便状态。</span>
-              </div>
-              <div className="ai-summary-step">
-                <span className="n">03</span>
-                <span>下次推荐：小罐适度水解 + 低敏护理，不一次囤货。</span>
-              </div>
-              <div className="ai-summary-source">来源：会员档案 · 2 次会话 · 喂养指南 2024</div>
+              {customer.id === "chen" ? (
+                <>
+                  <p>
+                    陈女士最近两次到店都在问低敏奶粉；宝宝有红点与吐奶，<strong>过敏诊断未确认</strong>。上次购买 A2 3 段，反馈“消化还可以”。
+                  </p>
+                  <div className="ai-summary-step">
+                    <span className="n">01</span>
+                    <span>先确认“是否已就医”，再决定试喂或换奶。</span>
+                  </div>
+                  <div className="ai-summary-step">
+                    <span className="n">02</span>
+                    <span>回访重点：红点是否缓解、吐奶频次、便便状态。</span>
+                  </div>
+                  <div className="ai-summary-step">
+                    <span className="n">03</span>
+                    <span>下次推荐：小罐适度水解 + 低敏护理，不一次囤货。</span>
+                  </div>
+                  <div className="ai-summary-source">来源：会员档案 · 2 次会话 · 喂养指南 2024</div>
+                </>
+              ) : (
+                <>
+                  <p>
+                    {customer.name} 的档案已接入：{customer.baby.name} {customer.baby.age}，{customer.baby.feeding}；关注
+                    <strong>{customer.focus}</strong>，预算 {customer.budget}。
+                  </p>
+                  <div className="ai-summary-step">
+                    <span className="n">01</span>
+                    <span>先补齐待确认项：{customer.missing.length ? customer.missing.join(" / ") : "暂无"}。</span>
+                  </div>
+                  <div className="ai-summary-step">
+                    <span className="n">02</span>
+                    <span>结合最近订单与预算，给 1–3 个有依据的候选。</span>
+                  </div>
+                  <div className="ai-summary-step">
+                    <span className="n">03</span>
+                    <span>回访按购买周期与联系偏好安排，不群发。</span>
+                  </div>
+                  <div className="ai-summary-source">来源：会员档案 · 最近订单</div>
+                </>
+              )}
             </div>
             <button type="button" className="ai-summary-action" onClick={() => show("已生成回访话术草稿")}>
               生成回访话术

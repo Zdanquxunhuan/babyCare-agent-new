@@ -2,8 +2,10 @@ import { Check, Clock, Printer, ReceiptText, RotateCcw, Search } from "lucide-re
 import { useNavigate } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
-import { money, orders } from "../data/mock";
+import { money, orders as mockOrders } from "../data/mock";
 import { useState } from "react";
+import { useOrders } from "../api/useCatalog";
+import { toOrder } from "../api/adapt";
 
 const statusFilters = [
   { id: "all", label: "全部", count: 12 },
@@ -17,10 +19,13 @@ export function Orders() {
   const { show } = useToast();
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState(orders[0].id);
+  const [selectedId, setSelectedId] = useState(mockOrders[0].id);
+  const orderQuery = useOrders();
+  const orderList = orderQuery.data ? orderQuery.data.map(toOrder) : mockOrders;
+  const sourceLabel = orderQuery.data ? "API 订单" : orderQuery.isError ? "本地样例 · API 不可用" : "本地样例";
 
-  const selected = orders.find((order) => order.id === selectedId) ?? orders[0];
-  const filtered = orders.filter((order) => {
+  const selected = orderList.find((order) => order.id === selectedId) ?? orderList[0] ?? mockOrders[0];
+  const filtered = orderList.filter((order) => {
     const matchesStatus = filter === "all" || order.status === filter;
     const matchesQuery =
       order.id.toLowerCase().includes(query.toLowerCase()) ||
@@ -33,7 +38,7 @@ export function Orders() {
     <div className="page">
       <PageHeader
         title="订单"
-        subtitle="接待页开单后的记录、小票与售后入口；不在这里重新做购物车。"
+        subtitle={`接待页开单后的记录、小票与售后入口；不在这里重新做购物车。 · ${sourceLabel}`}
         actions={
           <>
             <button type="button" className="btn" onClick={() => show("扫码查订单将在 M1 接入")}>

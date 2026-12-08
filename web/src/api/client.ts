@@ -24,6 +24,57 @@ const inventorySchema = z.object({
   asOf: z.string(),
 });
 
+const customerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  phone: z.string(),
+  level: z.string(),
+  babyName: z.string(),
+  babyAge: z.string(),
+  babyGender: z.string(),
+  feeding: z.string(),
+  tags: z.array(z.string()),
+  missing: z.array(z.string()),
+  budget: z.string(),
+  focus: z.string(),
+  brandPreference: z.string(),
+  lastVisit: z.string(),
+  totalSpend: z.number(),
+  points: z.number(),
+  tone: z.string(),
+  note: z.string(),
+});
+
+const orderItemSchema = z.object({
+  productId: z.string(),
+  name: z.string(),
+  spec: z.string(),
+  price: z.number(),
+  qty: z.number(),
+  tone: z.string(),
+});
+
+const orderSchema = z.object({
+  id: z.string(),
+  customerId: z.string(),
+  customerName: z.string(),
+  customerLevel: z.string(),
+  items: z.array(orderItemSchema),
+  subtotal: z.number(),
+  discount: z.number(),
+  total: z.number(),
+  status: z.string(),
+  payment: z.string(),
+  pickup: z.string(),
+  cashier: z.string(),
+  createdAt: z.string(),
+  timeLabel: z.string(),
+});
+
+export type ApiCustomer = z.infer<typeof customerSchema>;
+export type ApiOrderItem = z.infer<typeof orderItemSchema>;
+export type ApiOrder = z.infer<typeof orderSchema>;
+
 export type ApiProduct = z.infer<typeof productSchema>;
 export type ApiInventory = z.infer<typeof inventorySchema>;
 
@@ -58,4 +109,21 @@ export async function getProducts(params: { category?: string; q?: string } = {}
 export async function getInventory(storeId: string): Promise<ApiInventory[]> {
   if (!storeId.trim()) throw new ApiError(400, "storeId is required");
   return inventorySchema.array().parse(await requestJson(`/api/inventory?storeId=${encodeURIComponent(storeId)}`));
+}
+
+export async function getCustomers(): Promise<ApiCustomer[]> {
+  return customerSchema.array().parse(await requestJson("/api/customers"));
+}
+
+export async function getCustomer(id: string): Promise<ApiCustomer> {
+  return customerSchema.parse(await requestJson(`/api/customers/${encodeURIComponent(id)}`));
+}
+
+export async function getOrders(status?: string): Promise<ApiOrder[]> {
+  const suffix = status ? `?status=${encodeURIComponent(status)}` : "";
+  return orderSchema.array().parse(await requestJson(`/api/orders${suffix}`));
+}
+
+export async function getOrder(id: string): Promise<ApiOrder> {
+  return orderSchema.parse(await requestJson(`/api/orders/${encodeURIComponent(id)}`));
 }
