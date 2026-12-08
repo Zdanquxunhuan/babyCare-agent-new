@@ -168,3 +168,30 @@ export async function getOrders(status?: string): Promise<ApiOrder[]> {
 export async function getOrder(id: string): Promise<ApiOrder> {
   return orderSchema.parse(await requestJson(`/api/orders/${encodeURIComponent(id)}`));
 }
+
+export async function refundOrder(id: string, reason: string): Promise<ApiOrder> {
+  const response = await fetch(`/api/orders/${encodeURIComponent(id)}/refund`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...contextHeaders(),
+      ...authHeaders(),
+    },
+    body: JSON.stringify({ reason }),
+  });
+  if (response.status === 401) {
+    handleUnauthorized();
+    throw new ApiError(401, "authentication required");
+  }
+  if (response.status === 403) {
+    throw new ApiError(403, "只有店长可以退款");
+  }
+  if (response.status === 409) {
+    throw new ApiError(409, "该订单已退款");
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, "refund failed");
+  }
+  return orderSchema.parse(await response.json());
+}

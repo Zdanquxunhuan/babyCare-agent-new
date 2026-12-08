@@ -4,8 +4,11 @@ import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
 import { money, orders as mockOrders } from "../data/mock";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useOrders } from "../api/useCatalog";
 import { toOrder } from "../api/adapt";
+import { refundOrder } from "../api/client";
+import { getProfile } from "../api/auth";
 
 const statusFilters = [
   { id: "all", label: "全部", count: 12 },
@@ -21,8 +24,22 @@ export function Orders() {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(mockOrders[0].id);
   const orderQuery = useOrders();
+  const queryClient = useQueryClient();
   const orderList = orderQuery.data ? orderQuery.data.map(toOrder) : mockOrders;
   const sourceLabel = orderQuery.data ? "API 订单" : orderQuery.isError ? "本地样例 · API 不可用" : "本地样例";
+  const canRefund = getProfile()?.role === "MANAGER";
+
+  const handleRefund = async () => {
+    if (!selected || !canRefund) return;
+    try {
+      await refundOrder(selected.id, "门店退款");
+      await queryClient.invalidateQueries({ queryKey: ["orders"] });
+      await queryClient.invalidateQueries({ queryKey: ["catalog", "inventory"] });
+      show(`已退款 ${selected.id}，库存已回补`);
+    } catch (exception) {
+      show(exception instanceof Error ? exception.message : "退款失败");
+    }
+  };
 
   const selected = orderList.find((order) => order.id === selectedId) ?? orderList[0] ?? mockOrders[0];
   const filtered = orderList.filter((order) => {
@@ -234,9 +251,21 @@ export function Orders() {
               <Printer size={11} />
               重打小票
             </button>
-            <button type="button" className="btn" onClick={() => show("退款需要店长授权；已发起申请")}>
+            <button
+              type="button"
+              className="btn"
+              disabled={!canRefund || selected.status === "refund"}
+              title={
+                !canRefund
+                  ? "只有店长可以退款"
+                  : selected.status === "refund"
+                    ? "该订单已退款"
+                    : "退款后库存自动回补"
+              }
+              onClick={handleRefund}
+            >
               <RotateCcw size={11} />
-              申请退款
+              {selected.status === "refund" ? "已退款" : canRefund ? "退款" : "退款（仅店长）"}
             </button>
             <button type="button" className="btn primary" onClick={() => show("已创建回访任务：7 天后")}>
               <Check size={11} />
