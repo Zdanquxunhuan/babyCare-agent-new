@@ -13,6 +13,7 @@ import com.yu.babycare.agent.catalog.CatalogService;
 import com.yu.babycare.agent.catalog.ProductResponse;
 import com.yu.babycare.agent.customer.CustomerRepository;
 import com.yu.babycare.agent.customer.CustomerResponse;
+import com.yu.babycare.agent.model.ModelGateway;
 
 @Service
 public class SessionService {
@@ -23,6 +24,7 @@ public class SessionService {
     private final CatalogService catalog;
     private final SseSessionRegistry registry;
     private final com.yu.babycare.agent.context.StoreContext storeContext;
+    private final com.yu.babycare.agent.model.ModelGateway modelGateway;
 
     public SessionService(
             ChatSessionRepository sessions,
@@ -30,13 +32,15 @@ public class SessionService {
             CustomerRepository customers,
             CatalogService catalog,
             SseSessionRegistry registry,
-            com.yu.babycare.agent.context.StoreContext storeContext) {
+            com.yu.babycare.agent.context.StoreContext storeContext,
+            com.yu.babycare.agent.model.ModelGateway modelGateway) {
         this.sessions = sessions;
         this.events = events;
         this.customers = customers;
         this.catalog = catalog;
         this.registry = registry;
         this.storeContext = storeContext;
+        this.modelGateway = modelGateway;
     }
 
     @Transactional
@@ -103,8 +107,16 @@ public class SessionService {
                 "confidence", 86,
                 "candidates", candidates,
                 "gaps", List.of("过敏诊断", "品牌偏好")));
-        emit(sessionId, "message.delta", Map.of(
-                "content", "已生成 3 款候选：优先小罐试喂，A2 作为备选；红点原因未确认前先不承诺“不过敏”。"));
+
+        CustomerResponse current = customers.findById(session.customerId()).orElse(null);
+        String replyText = modelGateway.reply(new ModelGateway.ReplyContext(
+                current == null ? "顾客" : current.name(),
+                current == null ? "未知月龄" : current.babyAge(),
+                current == null ? "低敏 / 易消化" : current.focus(),
+                candidates.stream().map(candidate -> String.valueOf(candidate.get("name"))).toList(),
+                86,
+                List.of("过敏诊断", "品牌偏好")));
+        emit(sessionId, "message.delta", Map.of("content", replyText));
 
         sessions.updatePhase(sessionId, "recommended");
         return new SessionMessageResponse(sessionId, "recommended", events.lastSeq(sessionId));
