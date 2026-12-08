@@ -14,7 +14,9 @@ import { PageHeader } from "../components/PageHeader";
 import { useToast } from "../components/Toast";
 import { customers as mockCustomers, followupTasks, money, ordersForCustomer } from "../data/mock";
 import { useState } from "react";
-import { useCustomers, useOrders } from "../api/useCatalog";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCustomers, useFollowups, useOrders } from "../api/useCatalog";
+import { completeFollowup } from "../api/client";
 import { toCustomer, toOrder } from "../api/adapt";
 
 const customerTabs = [
@@ -28,27 +30,46 @@ export function Customer() {
   const [activeId, setActiveId] = useState(customerId ?? "chen");
   const [tab, setTab] = useState("overview");
   const [query, setQuery] = useState("");
-  const [doneTasks, setDoneTasks] = useState<string[]>([]);
   const navigate = useNavigate();
   const { show } = useToast();
   const customerQuery = useCustomers();
   const orderQuery = useOrders();
+  const followupQuery = useFollowups(activeId);
+  const queryClient = useQueryClient();
 
   const customerList = customerQuery.data ? customerQuery.data.map(toCustomer) : mockCustomers;
   const customer = customerList.find((item) => item.id === activeId) ?? customerList[0] ?? mockCustomers[0];
   const orders = orderQuery.data
     ? orderQuery.data.map(toOrder).filter((order) => order.customerId === customer.id)
     : ordersForCustomer(customer.id);
-  const tasks = followupTasks.filter((task) => task.customerId === customer.id);
+
+  const tasks = followupQuery.data
+    ? followupQuery.data.map((item) => ({
+        id: item.id,
+        title: item.title,
+        detail: item.detail,
+        due: new Date(item.dueAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }),
+        done: item.status === "done",
+      }))
+    : followupTasks
+        .filter((task) => task.customerId === customer.id)
+        .map((task) => ({ id: task.id, title: task.title, detail: task.detail, due: task.due, done: false }));
+
+  const pendingTasks = tasks.filter((task) => !task.done);
   const visibleCustomers = customerList.filter((item) => item.name.includes(query) || item.phone.includes(query));
   const sourceLabel = customerQuery.data ? "API 顾客档案" : customerQuery.isError ? "本地样例 · API 不可用" : "本地样例";
 
   const toggleTask = (id: string, title: string) => {
-    setDoneTasks((current) => {
-      if (current.includes(id)) return current.filter((item) => item !== id);
-      show(`已完成回访：${title}`);
-      return [...current, id];
-    });
+    if (!followupQuery.data) {
+      show("回访 API 未连接，暂时无法完成");
+      return;
+    }
+    completeFollowup(id)
+      .then(async () => {
+        await queryClient.invalidateQueries({ queryKey: ["followups", activeId] });
+        show(`已完成回访：${title}`);
+      })
+      .catch(() => show("完成回访失败，请重试"));
   };
 
   return (
@@ -309,7 +330,7 @@ export function Customer() {
                       <p>{task.detail}</p>
                       <div className="task-actions">
                         <button type="button" className="primary" onClick={() => toggleTask(task.id, task.title)}>
-                          {doneTasks.includes(task.id) ? "已完成" : "标记完成"}
+                          {task.done ? "已完成" : "标记完成"}
                         </button>
                         <button type="button" onClick={() => show("已延后到今天 20:00")}>
                           延后
@@ -392,7 +413,7 @@ export function Customer() {
               <span className="head-right">{tasks.length} 个</span>
             </div>
             <div className="task-list">
-              {tasks.slice(0, 2).map((task) => (
+              {pendingTasks.slice(0, 2).map((task) => (
                 <div className="task-item" key={task.id}>
                   <div className="task-top">
                     <strong>{task.title}</strong>
@@ -401,7 +422,7 @@ export function Customer() {
                   <p>{task.detail}</p>
                   <div className="task-actions">
                     <button type="button" className="primary" onClick={() => toggleTask(task.id, task.title)}>
-                      {doneTasks.includes(task.id) ? "已完成" : "完成"}
+                      {task.done ? "已完成" : "完成"}
                     </button>
                     <button type="button" onClick={() => show("已延后")}>
                       延后

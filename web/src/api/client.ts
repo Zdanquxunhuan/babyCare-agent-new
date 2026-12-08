@@ -112,6 +112,37 @@ export async function getInventory(storeId: string): Promise<ApiInventory[]> {
   return inventorySchema.array().parse(await requestJson(`/api/inventory?storeId=${encodeURIComponent(storeId)}`));
 }
 
+const followupSchema = z.object({
+  id: z.string(),
+  orderId: z.string(),
+  customerId: z.string(),
+  title: z.string(),
+  detail: z.string(),
+  channel: z.string(),
+  dueAt: z.string(),
+  status: z.string(),
+  completedAt: z.string().nullable(),
+});
+
+export type ApiFollowup = z.infer<typeof followupSchema>;
+
+export async function getFollowups(customerId: string, status?: string): Promise<ApiFollowup[]> {
+  const query = new URLSearchParams({ customerId });
+  if (status) query.set("status", status);
+  return followupSchema.array().parse(await requestJson(`/api/followups?${query.toString()}`));
+}
+
+export async function completeFollowup(id: string): Promise<ApiFollowup> {
+  const response = await fetch(`/api/followups/${encodeURIComponent(id)}/complete`, {
+    method: "POST",
+    headers: { Accept: "application/json", ...contextHeaders() },
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, "complete followup failed");
+  }
+  return followupSchema.parse(await response.json());
+}
+
 export async function getCustomers(): Promise<ApiCustomer[]> {
   return customerSchema.array().parse(await requestJson("/api/customers"));
 }

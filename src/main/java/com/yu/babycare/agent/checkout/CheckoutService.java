@@ -33,6 +33,7 @@ public class CheckoutService {
     private final SessionService sessionService;
     private final ObjectMapper objectMapper;
     private final com.yu.babycare.agent.context.StoreContext storeContext;
+    private final com.yu.babycare.agent.followup.FollowupService followupService;
 
     public CheckoutService(
             JdbcTemplate jdbcTemplate,
@@ -40,13 +41,15 @@ public class CheckoutService {
             OrderRepository orders,
             SessionService sessionService,
             ObjectMapper objectMapper,
-            com.yu.babycare.agent.context.StoreContext storeContext) {
+            com.yu.babycare.agent.context.StoreContext storeContext,
+            com.yu.babycare.agent.followup.FollowupService followupService) {
         this.jdbcTemplate = jdbcTemplate;
         this.sessions = sessions;
         this.orders = orders;
         this.sessionService = sessionService;
         this.objectMapper = objectMapper;
         this.storeContext = storeContext;
+        this.followupService = followupService;
     }
 
     @Transactional
@@ -134,6 +137,12 @@ public class CheckoutService {
         jdbcTemplate.update("""
                 insert into checkout_idempotency (idempotency_key, session_id, order_id) values (?, ?, ?)
                 """, idempotencyKey, sessionId, orderId);
+
+        String itemsSummary = plan.items().stream()
+                .map(item -> item.name() + " ×" + item.qty())
+                .reduce((left, right) -> left + " · " + right)
+                .orElse("");
+        followupService.createForOrder(orderId, session.customerId(), itemsSummary);
 
         sessions.updatePhase(sessionId, "done");
         sessionService.emit(sessionId, "order.created", Map.of("orderId", orderId, "total", plan.total()));

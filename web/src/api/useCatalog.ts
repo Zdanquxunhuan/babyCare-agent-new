@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getCustomers, getInventory, getOrders, getProducts } from "./client";
+import { getCustomers, getFollowups, getInventory, getOrders, getProducts } from "./client";
 
 export const storeId = "store-001";
 
@@ -34,6 +34,15 @@ export function useOrders() {
   return useQuery({
     queryKey: ["orders"],
     queryFn: () => getOrders(),
+    staleTime: 15_000,
+    retry: 1,
+  });
+}
+
+export function useFollowups(customerId: string) {
+  return useQuery({
+    queryKey: ["followups", customerId],
+    queryFn: () => getFollowups(customerId),
     staleTime: 15_000,
     retry: 1,
   });
