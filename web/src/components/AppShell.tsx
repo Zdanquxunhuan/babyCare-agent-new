@@ -2,6 +2,7 @@ import {
   Bell,
   Layers3,
   LayoutDashboard,
+  LogOut,
   MessageSquareText,
   ReceiptText,
   Search,
@@ -9,8 +10,9 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { store } from "../data/mock";
+import { clearSession, getProfile } from "../api/auth";
 import { useToast } from "./Toast";
 
 const navItems = [
@@ -31,8 +33,17 @@ function sectionFor(pathname: string) {
 
 export function AppShell() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { show } = useToast();
   const section = sectionFor(location.pathname);
+  const profile = getProfile();
+  const displayName = profile?.displayName ?? store.guide;
+  const storeName = profile?.storeId === "store-001" || !profile ? store.name : `门店 ${profile.storeId}`;
+
+  const signOut = () => {
+    clearSession();
+    navigate("/login", { replace: true });
+  };
 
   return (
     <div className="app-shell">
@@ -67,7 +78,7 @@ export function AppShell() {
           <span>设置</span>
         </button>
         <div className="rail-avatar" aria-hidden="true">
-          {store.guideInitial}
+          {displayName.slice(0, 1)}
         </div>
       </aside>
 
@@ -76,14 +87,15 @@ export function AppShell() {
           <div className="breadcrumb">
             <div className="crumb-line">
               <strong>{section}</strong>
-              <span>{store.name}</span>
+              <span>{storeName}</span>
               <span className="store-live">
                 <i />
                 {store.status}
               </span>
             </div>
             <div className="crumb-line">
-              {store.dateLabel} · 早上好，{store.guide}
+              {store.dateLabel} · 你好，{displayName}
+              {profile ? ` · ${profile.role === "MANAGER" ? "店长" : "导购"}` : ""}
             </div>
           </div>
 
@@ -107,9 +119,12 @@ export function AppShell() {
               <Bell size={15} />
               <span className="badge">3</span>
             </button>
-            <div className="avatar" aria-label={`${store.guide}的头像`}>
-              {store.guideInitial}
+            <div className="avatar" aria-label={`${displayName}的头像`}>
+              {displayName.slice(0, 1)}
             </div>
+            <button type="button" className="icon-btn" aria-label="退出登录" onClick={signOut}>
+              <LogOut size={15} />
+            </button>
           </div>
         </header>
 

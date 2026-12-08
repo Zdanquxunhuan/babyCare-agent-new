@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { contextHeaders } from "./context";
+import { authHeaders } from "./auth";
 
 const sessionEventSchema = z.object({
   seq: z.number(),
@@ -22,7 +23,7 @@ export type SessionSnapshot = z.infer<typeof sessionSnapshotSchema>;
 async function postJson(path: string, body: unknown): Promise<unknown> {
   const response = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json", ...contextHeaders() },
+    headers: { "Content-Type": "application/json", Accept: "application/json", ...contextHeaders(), ...authHeaders() },
     body: JSON.stringify(body),
   });
   if (!response.ok) {
@@ -37,7 +38,7 @@ export async function createSession(customerId: string): Promise<SessionSnapshot
 
 export async function getSessionSnapshot(sessionId: string): Promise<SessionSnapshot> {
   const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, {
-    headers: { Accept: "application/json", ...contextHeaders() },
+    headers: { Accept: "application/json", ...contextHeaders(), ...authHeaders() },
   });
   if (!response.ok) {
     throw new Error(`API ${response.status}: session snapshot`);
@@ -52,7 +53,7 @@ export async function sendSessionMessage(sessionId: string, content: string): Pr
 export async function saveSessionPlan(sessionId: string, skus: string[]): Promise<{ total: number }> {
   const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/plan`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json", ...contextHeaders() },
+    headers: { "Content-Type": "application/json", Accept: "application/json", ...contextHeaders(), ...authHeaders() },
     body: JSON.stringify({ skus }),
   });
   if (!response.ok) {
@@ -73,6 +74,7 @@ export async function checkoutSession(
       Accept: "application/json",
       "Idempotency-Key": `${sessionId}-${Date.now()}`,
       ...contextHeaders(),
+      ...authHeaders(),
     },
     body: JSON.stringify({ payment }),
   });

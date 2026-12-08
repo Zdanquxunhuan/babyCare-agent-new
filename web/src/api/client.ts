@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { contextHeaders } from "./context";
+import { authHeaders, handleUnauthorized } from "./auth";
 
 const productSchema = z.object({
   id: z.number(),
@@ -91,8 +92,12 @@ export class ApiError extends Error {
 
 async function requestJson(path: string): Promise<unknown> {
   const response = await fetch(path, {
-    headers: { Accept: "application/json", ...contextHeaders() },
+    headers: { Accept: "application/json", ...contextHeaders(), ...authHeaders() },
   });
+  if (response.status === 401) {
+    handleUnauthorized();
+    throw new ApiError(401, "authentication required");
+  }
   if (!response.ok) {
     throw new ApiError(response.status, `API ${response.status}: ${path}`);
   }
@@ -135,8 +140,12 @@ export async function getFollowups(customerId: string, status?: string): Promise
 export async function completeFollowup(id: string): Promise<ApiFollowup> {
   const response = await fetch(`/api/followups/${encodeURIComponent(id)}/complete`, {
     method: "POST",
-    headers: { Accept: "application/json", ...contextHeaders() },
+    headers: { Accept: "application/json", ...contextHeaders(), ...authHeaders() },
   });
+  if (response.status === 401) {
+    handleUnauthorized();
+    throw new ApiError(401, "authentication required");
+  }
   if (!response.ok) {
     throw new ApiError(response.status, "complete followup failed");
   }
