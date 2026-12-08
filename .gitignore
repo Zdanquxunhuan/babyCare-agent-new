@@ -5,6 +5,8 @@ target/
 .env.local
 .m2repo/
 .openidea/
+.artideck/
+debug.log
 !**/src/main/**/target/
 !**/src/test/**/target/
 

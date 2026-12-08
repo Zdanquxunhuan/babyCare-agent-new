@@ -25,7 +25,7 @@ public class CatalogService {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
 
         return productRepository.findByStatusOrderByIdAsc("ACTIVE").stream()
-                .filter(product -> normalizedCategory.isEmpty() || product.getCategory().equals(normalizedCategory))
+                .filter(product -> normalizedCategory.isEmpty() || product.getCategory().equalsIgnoreCase(normalizedCategory))
                 .filter(product -> normalizedQuery.isEmpty()
                         || product.getName().toLowerCase(Locale.ROOT).contains(normalizedQuery)
                         || product.getSpec().toLowerCase(Locale.ROOT).contains(normalizedQuery)
@@ -46,6 +46,7 @@ public class CatalogService {
                 .map(row -> {
                     ProductEntity product = products.get(row.getProductId());
                     return new InventoryResponse(
+                            row.getStoreId(),
                             product.getId(),
                             product.getSku(),
                             product.getName(),

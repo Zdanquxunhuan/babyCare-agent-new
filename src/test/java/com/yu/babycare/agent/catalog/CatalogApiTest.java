@@ -43,7 +43,21 @@ class CatalogApiTest {
         mockMvc.perform(get("/api/inventory").param("storeId", "store-001"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].storeId").value("store-001"))
                 .andExpect(jsonPath("$[0].sku").value("BC-MILK-001"))
                 .andExpect(jsonPath("$[0].asOf").isNotEmpty());
+    }
+
+    @Test
+    void inventoryRequiresANonBlankStoreId() throws Exception {
+        mockMvc.perform(get("/api/inventory"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/inventory").param("storeId", ""))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/inventory").param("storeId", "store-999"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
     }
 }
