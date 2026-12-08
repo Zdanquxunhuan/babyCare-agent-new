@@ -3,6 +3,8 @@ target/
 .mvn/wrapper/maven-wrapper.jar
 .env
 .env.local
+.m2repo/
+.openidea/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
