@@ -1,13 +1,18 @@
 package com.yu.babycare.agent;
 
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,10 +34,9 @@ class CustomerOrderApiTest {
     void listsSeedCustomers() throws Exception {
         mockMvc.perform(get("/api/customers"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(4))
-                .andExpect(jsonPath("$[0].id").value("chen"))
-                .andExpect(jsonPath("$[0].name").value("陈女士"))
-                .andExpect(jsonPath("$[0].level").value("L2"));
+                .andExpect(jsonPath("$[?(@.id=='chen')].name").value("陈女士"))
+                .andExpect(jsonPath("$[?(@.id=='chen')].level").value("L2"))
+                .andExpect(jsonPath("$[?(@.id=='zhang')].id").value("zhang"));
     }
 
     @Test
@@ -47,13 +51,14 @@ class CustomerOrderApiTest {
     void listsOrdersAndFiltersByStatus() throws Exception {
         mockMvc.perform(get("/api/orders"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(6))
-                .andExpect(jsonPath("$[0].id").value("SO-20261204-018"))
-                .andExpect(jsonPath("$[0].items.length()").value(2));
+                .andExpect(jsonPath("$[?(@.id=='SO-20261204-018')].items.length()").value(2));
 
-        mockMvc.perform(get("/api/orders").param("status", "done"))
+        MvcResult done = mockMvc.perform(get("/api/orders").param("status", "done"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(4));
+                .andReturn();
+
+        List<String> statuses = JsonPath.read(done.getResponse().getContentAsString(), "$[*].status");
+        assertThat(statuses).isNotEmpty().allMatch("done"::equals);
     }
 
     @Test

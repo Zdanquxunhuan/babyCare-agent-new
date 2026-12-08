@@ -23,6 +23,7 @@ export function toProduct(api: ApiProduct, inventory?: ApiInventory): Product {
 
   return {
     id: base?.id ?? api.sku,
+    sku: api.sku,
     name: api.name,
     spec: api.spec,
     price: api.price,

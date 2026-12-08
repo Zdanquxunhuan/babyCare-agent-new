@@ -14,26 +14,37 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.yu.babycare.agent.checkout.CheckoutRequest;
+import com.yu.babycare.agent.checkout.CheckoutService;
+import com.yu.babycare.agent.checkout.PlanResponse;
+import com.yu.babycare.agent.checkout.SavePlanRequest;
+import com.yu.babycare.agent.order.OrderResponse;
+
 @RestController
 @RequestMapping("/api/sessions")
 public class SessionController {
 
     private final SessionService sessionService;
     private final SseSessionRegistry registry;
+    private final CheckoutService checkoutService;
 
-    public SessionController(SessionService sessionService, SseSessionRegistry registry) {
+    public SessionController(
+            SessionService sessionService,
+            SseSessionRegistry registry,
+            CheckoutService checkoutService) {
         this.sessionService = sessionService;
         this.registry = registry;
+        this.checkoutService = checkoutService;
     }
 
     @PostMapping
     public SessionSnapshotResponse create(@RequestBody CreateSessionRequest request) {
-        return sessionService.create(request);
+        return withPlan(sessionService.create(request));
     }
 
     @GetMapping("/{id}")
     public SessionSnapshotResponse snapshot(@PathVariable String id) {
-        return sessionService.snapshot(id);
+        return withPlan(sessionService.snapshot(id));
     }
 
     @PostMapping("/{id}/messages")
@@ -41,6 +52,19 @@ public class SessionController {
             @PathVariable String id,
             @RequestBody SendMessageRequest request) {
         return ResponseEntity.accepted().body(sessionService.send(id, request));
+    }
+
+    @PostMapping("/{id}/plan")
+    public PlanResponse savePlan(@PathVariable String id, @RequestBody SavePlanRequest request) {
+        return checkoutService.savePlan(id, request);
+    }
+
+    @PostMapping("/{id}/checkout")
+    public OrderResponse checkout(
+            @PathVariable String id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody(required = false) CheckoutRequest request) {
+        return checkoutService.checkout(id, idempotencyKey, request);
     }
 
     @GetMapping(path = "/{id}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -64,6 +88,16 @@ public class SessionController {
 
         registry.register(id, emitter);
         return emitter;
+    }
+
+    private SessionSnapshotResponse withPlan(SessionSnapshotResponse base) {
+        return new SessionSnapshotResponse(
+                base.id(),
+                base.customerId(),
+                base.phase(),
+                base.lastEventId(),
+                checkoutService.readPlan(base.id()),
+                base.events());
     }
 
     private static long parseLastEventId(String value) {

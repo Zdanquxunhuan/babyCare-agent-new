@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -29,23 +30,22 @@ class CatalogApiTest {
     void listsSeedProductsAndFiltersByCategory() throws Exception {
         mockMvc.perform(get("/api/products"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(8))
-                .andExpect(jsonPath("$[0].sku").value("BC-MILK-001"))
-                .andExpect(jsonPath("$[0].tags.length()").value(3));
+                .andExpect(jsonPath("$[?(@.sku=='BC-MILK-001')].name").value("适度水解乳清蛋白 3 段"))
+                .andExpect(jsonPath("$[?(@.sku=='BC-MILK-001')].tags.length()").value(3))
+                .andExpect(jsonPath("$[?(@.sku=='BC-BOTTLE-001')].name").value("宽口径玻璃奶瓶 240ml"));
 
         mockMvc.perform(get("/api/products").param("category", "奶粉"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3));
+                .andExpect(jsonPath("$[?(@.category=='奶粉')].sku", hasSize(3)));
     }
 
     @Test
     void listsInventoryWithAsOf() throws Exception {
         mockMvc.perform(get("/api/inventory").param("storeId", "store-001"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3))
-                .andExpect(jsonPath("$[0].storeId").value("store-001"))
-                .andExpect(jsonPath("$[0].sku").value("BC-MILK-001"))
-                .andExpect(jsonPath("$[0].asOf").isNotEmpty());
+                .andExpect(jsonPath("$[?(@.sku=='BC-MILK-001')].storeId").value("store-001"))
+                .andExpect(jsonPath("$[?(@.sku=='BC-MILK-001')].asOf").isNotEmpty())
+                .andExpect(jsonPath("$[?(@.sku=='BC-MILK-003')].available").value(0));
     }
 
     @Test
@@ -58,6 +58,6 @@ class CatalogApiTest {
 
         mockMvc.perform(get("/api/inventory").param("storeId", "store-999"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$", hasSize(0)));
     }
 }

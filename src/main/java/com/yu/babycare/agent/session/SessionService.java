@@ -57,7 +57,13 @@ public class SessionService {
         ChatSessionRepository.ChatSessionRow session = require(sessionId);
         List<SessionEventResponse> eventList = events.findAll(sessionId);
         long lastEventId = eventList.isEmpty() ? 0 : eventList.get(eventList.size() - 1).seq();
-        return new SessionSnapshotResponse(session.id(), session.customerId(), session.phase(), lastEventId, eventList);
+        return new SessionSnapshotResponse(
+                session.id(),
+                session.customerId(),
+                session.phase(),
+                lastEventId,
+                com.yu.babycare.agent.checkout.PlanResponse.empty(),
+                eventList);
     }
 
     @Transactional
@@ -99,7 +105,7 @@ public class SessionService {
         return new SessionMessageResponse(sessionId, "recommended", events.lastSeq(sessionId));
     }
 
-    private SessionEventResponse emit(String sessionId, String type, Object payload) {
+    public SessionEventResponse emit(String sessionId, String type, Object payload) {
         SessionEventResponse event = events.append(sessionId, type, payload);
         registry.publish(sessionId, event);
         return event;

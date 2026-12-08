@@ -25,10 +25,11 @@ import {
 } from "../data/mock";
 import type { ChatMessage, OrderItem, Product } from "../types";
 import { useMemo, useState, useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { usePlanStore } from "../store/plan";
 import { useCatalogProducts, useStoreInventory } from "../api/useCatalog";
 import { toProduct } from "../api/adapt";
-import { createSession, getSessionSnapshot, sendSessionMessage, subscribeSession } from "../api/session";
+import { checkoutSession, createSession, getSessionSnapshot, saveSessionPlan, sendSessionMessage, subscribeSession } from "../api/session";
 import type { SessionEvent, SessionSnapshot } from "../api/session";
 
 export function Reception() {
@@ -42,6 +43,7 @@ export function Reception() {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [steps, setSteps] = useState(initialSteps);
   const [input, setInput] = useState("");
+  const queryClient = useQueryClient();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -530,7 +532,24 @@ export function Reception() {
         customerName={customer.name}
         customerMeta={`${customer.baby.name} ${customer.baby.age} · ${customer.phone}`}
         items={checkoutItems}
-        onConfirmed={(amount) => show(`已生成订单，实付 ${money(amount)}，库存已扣减`)}
+        onConfirmed={async (amount) => {
+          if (!sessionId) {
+            show("会话未连接，无法开单");
+            return;
+          }
+          const skus = selectedProducts.map((product) => product.sku).filter((sku): sku is string => Boolean(sku));
+          try {
+            await saveSessionPlan(sessionId, skus);
+            const order = await checkoutSession(sessionId, "微信支付");
+            show(`已生成订单 ${order.id}，实付 ${money(order.total)}，库存已扣减`);
+            const snapshot = await getSessionSnapshot(sessionId);
+            setSessionPhase(snapshot.phase);
+            await queryClient.invalidateQueries({ queryKey: ["orders"] });
+            await queryClient.invalidateQueries({ queryKey: ["catalog", "inventory"] });
+          } catch {
+            show(`开单失败，请重试（原金额 ${money(amount)}）`);
+          }
+        }}
       />
     </div>
   );

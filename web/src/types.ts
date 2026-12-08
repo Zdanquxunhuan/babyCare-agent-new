@@ -29,6 +29,7 @@ export interface Customer {
 
 export interface Product {
   id: string;
+  sku?: string;
   name: string;
   spec: string;
   price: number;

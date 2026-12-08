@@ -50,6 +50,38 @@ export async function sendSessionMessage(sessionId: string, content: string): Pr
   await postJson(`/api/sessions/${encodeURIComponent(sessionId)}/messages`, { content });
 }
 
+export async function saveSessionPlan(sessionId: string, skus: string[]): Promise<{ total: number }> {
+  const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/plan`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ skus }),
+  });
+  if (!response.ok) {
+    throw new Error(`API ${response.status}: save plan`);
+  }
+  const plan = (await response.json()) as { total: number };
+  return plan;
+}
+
+export async function checkoutSession(
+  sessionId: string,
+  payment: string,
+): Promise<{ id: string; total: number; status: string }> {
+  const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/checkout`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "Idempotency-Key": `${sessionId}-${Date.now()}`,
+    },
+    body: JSON.stringify({ payment }),
+  });
+  if (!response.ok) {
+    throw new Error(`API ${response.status}: checkout`);
+  }
+  return response.json();
+}
+
 export function subscribeSession(
   sessionId: string,
   onEvent: (event: SessionEvent) => void,
